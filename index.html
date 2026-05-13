@@ -286,7 +286,7 @@ function place(r,c,p){
 function addHist(r,c,p){
   const sp=document.createElement('span');
   sp.className='hm '+(p===BLACK?'b':'w');
-  sp.textContent=(p===BLACK?'\u26AB':'_u26AA')+'ABCDEFGHJKLMNOP'[c]+(r+1)+' ';
+  sp.textContent=(p===BLACK?'\u26AB':'\u26AA')+'ABCDEFGHJKLMNOP'[c]+(r+1)+' ';
   histList.appendChild(sp);histList.scrollTop=histList.scrollHeight;
 }
 
