@@ -4,6 +4,7 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
 <title>五子棋 · Gomoku v5.0</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{--bg0:#0d0d14;--bg1:#141422;--glass:rgba(255,255,255,0.04);--glass-border:rgba(255,255,255,0.10);--gold:#c8a84b;--gold-l:#e8c96a;--gold-d:#8a6e28;--red:#e05555;--green:#4ecb71;--blue:#4a9eff;--text:#e8e8f0;--text2:#9090a8;--r:12px}
@@ -71,6 +72,22 @@ canvas#board{display:block;border-radius:6px;cursor:crosshair}
 .confetti-container{position:fixed;inset:0;pointer-events:none;z-index:199;overflow:hidden}
 .confetti-piece{position:absolute;top:-20px;width:8px;height:8px;opacity:0;animation:confettiFall linear forwards}
 @keyframes confettiFall{0%{transform:translateY(0) rotate(0deg);opacity:1}100%{transform:translateY(110vh) rotate(720deg);opacity:0}}
+.online-panel{display:none}
+.online-panel.show{display:flex;flex-direction:column;gap:10px}
+.room-display{display:none;align-items:center;gap:8px}
+.room-display.show{display:flex}
+.room-code{font-size:1.5rem;font-weight:800;letter-spacing:4px;color:var(--gold-l);background:rgba(255,255,255,0.06);padding:6px 14px;border-radius:8px;border:1px solid var(--gold);user-select:all}
+.online-divider{height:1px;background:var(--glass-border);margin:4px 0}
+.online-status{font-size:0.78rem;color:var(--text2);min-height:20px}
+.online-status.waiting{color:var(--gold)}
+.online-status.connected{color:var(--green)}
+.online-status.error{color:var(--red)}
+.confirm-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.72);z-index:250;align-items:center;justify-content:center;backdrop-filter:blur(6px)}
+.confirm-overlay.show{display:flex}
+.confirm-box{background:linear-gradient(145deg,#1c1c2e,#14142a);border:1px solid rgba(200,168,75,0.3);border-radius:16px;padding:32px 40px;text-align:center;box-shadow:0 0 0 1px rgba(200,168,75,0.12),0 24px 60px rgba(0,0,0,0.8)}
+.confirm-box h3{font-size:1.1rem;margin-bottom:20px;color:var(--text)}
+.confirm-actions{display:flex;gap:12px;justify-content:center}
+.confirm-actions .btn{width:100px;padding:9px 0}
 @media(max-width:700px){.main-layout{flex-direction:column;align-items:center}.side-panel{width:100%;max-width:480px;flex-direction:row;flex-wrap:wrap}.panel-card{flex:1;min-width:200px}}
 </style>
 </head>
@@ -79,9 +96,20 @@ canvas#board{display:block;border-radius:6px;cursor:crosshair}
 <div class="main-layout">
 <div class="side-panel">
 <div class="panel-card"><h3>游戏设置</h3>
-<div class="ctrl-item"><label>对战模式</label><select id="modeSelect"><option value="pvp">&#128101; 人 vs 人</option><option value="pva" selected>&#129489; 人 vs AI</option><option value="ava">&#129302; AI vs AI</option></select></div>
+<div class="ctrl-item"><label>对战模式</label><select id="modeSelect"><option value="pvp">&#128101; 人 vs 人</option><option value="pva" selected>&#129489; 人 vs AI</option><option value="ava">&#129302; AI vs AI</option><option value="online">&#127760; 在线对战</option></select></div>
 <div class="ctrl-item" id="diffWrap"><label>AI 难度</label><select id="diffSelect"><option value="1">&#128032; 入门</option><option value="2">&#127793; 初级</option><option value="3">&#9889; 中级</option><option value="4">&#128293; 高级</option><option value="5" selected>&#128128; 大师</option></select></div>
 <div class="ctrl-item" id="pColorWrap"><label>执子颜色</label><select id="pColorSelect"><option value="black">&#9899; 黑棋（先手）</option><option value="white">&#9898; 白棋（后手）</option></select></div>
+<div class="online-panel" id="onlinePanel">
+<div class="room-display" id="roomDisplay">
+<span class="room-code" id="roomCode">000000</span>
+<button class="btn btn-secondary" id="btnCopyRoom" style="width:auto;padding:6px 12px;flex-shrink:0">复制</button>
+</div>
+<button class="btn btn-primary" id="btnCreateRoom">&#127763; 创建房间</button>
+<div class="online-divider"></div>
+<input type="text" id="joinInput" placeholder="输入房间号" maxlength="6" style="width:100%;background:rgba(255,255,255,0.06);border:1px solid var(--glass-border);border-radius:8px;color:var(--text);padding:7px 10px;font-size:0.85rem;outline:none;text-align:center;letter-spacing:4px;font-weight:700"/>
+<button class="btn btn-secondary" id="btnJoinRoom" style="margin-top:8px">&#128101; 加入房间</button>
+<div class="online-status" id="onlineStatus"></div>
+</div>
 <button class="btn btn-primary" id="btnStart" style="margin-top:4px">&#9654; 开始游戏</button>
 <button class="btn btn-secondary" id="btnUndo" style="margin-top:8px">&#8617; 悔棋</button>
 </div>
@@ -95,6 +123,7 @@ canvas#board{display:block;border-radius:6px;cursor:crosshair}
 </div>
 <div class="overlay" id="overlay"><div class="win-box"><span class="win-icon" id="winIcon">&#127942;</span><h2 id="winTitle">黑棋获胜！</h2><p class="win-detail">共落子 <strong id="winMoves">0</strong> 步</p><div class="win-actions"><button class="btn btn-primary" id="btnReplay">再来一局</button><button class="btn btn-secondary" id="btnClose">关闭</button></div></div></div>
 <div class="confetti-container" id="confettiBox"></div>
+<div class="confirm-overlay" id="confirmOverlay"><div class="confirm-box"><h3 id="confirmText">确认操作</h3><div class="confirm-actions"><button class="btn btn-primary" id="confirmYes">同意</button><button class="btn btn-secondary" id="confirmNo">拒绝</button></div></div></div>
 <script>
 'use strict';
 /* ── constants ─────────────────────────────────────────────── */
@@ -114,6 +143,24 @@ const scName0=$('scName0'),scName1=$('scName1'),
 const overlay=$('overlay'),winIcon=$('winIcon'),winTitle=$('winTitle'),
       winMovesEl=$('winMoves'),diffWrap=$('diffWrap'),pColWrap=$('pColorWrap'),
       confettiBox=$('confettiBox');
+
+/* ── online mode variables ─────────────────────────────────── */
+let peer=null,conn=null,myRole=null,myColor=BLACK;
+let onlineMode=false,roomId=null;
+const onlineEl={
+  panel:$('onlinePanel'),
+  createBtn:$('btnCreateRoom'),
+  roomDisplay:$('roomDisplay'),
+  roomCode:$('roomCode'),
+  copyBtn:$('btnCopyRoom'),
+  joinInput:$('joinInput'),
+  joinBtn:$('btnJoinRoom'),
+  status:$('onlineStatus'),
+  confirmOverlay:$('confirmOverlay'),
+  confirmText:$('confirmText'),
+  confirmYes:$('confirmYes'),
+  confirmNo:$('confirmNo'),
+};
 
 /* ── board sizing ──────────────────────────────────────────── */
 let CELL,PAD,BPX;
@@ -141,13 +188,31 @@ function initGame(){
   thinkOff();histList.innerHTML='';
   mode=modeEl.value;diff=parseInt(diffEl.value);
   playerColor=pColEl.value==='white'?WHITE:BLACK;
-  diffWrap.style.display=mode==='pvp'?'none':'block';
-  pColWrap.style.display=mode==='pva'?'block':'none';
+
+  /* online mode panel visibility */
+  const isOnline=mode==='online';
+  onlineEl.panel.classList.toggle('show',isOnline);
+  diffWrap.style.display=(mode==='pvp'||isOnline)?'none':'block';
+  pColWrap.style.display=(mode==='pva'&&!isOnline)?'block':'none';
+
+  /* online mode player color */
+  if(isOnline){
+    playerColor=myColor;
+  }
+
   updateNames();drawBoard();updateTurnUI();scheduleAI();
 }
 
 function updateNames(){
-  if(mode==='pvp'){scName0.textContent='\u26AB 黑棋';scName1.textContent='\u26AA 白棋';}
+  if(mode==='online'){
+    if(myColor===BLACK){
+      scName0.textContent='\u26AB 你(黑)';
+      scName1.textContent='\u26AA 对手(白)';
+    }else{
+      scName0.textContent='\u26AB 对手(黑)';
+      scName1.textContent='\u26AA 你(白)';
+    }
+  }else if(mode==='pvp'){scName0.textContent='\u26AB 黑棋';scName1.textContent='\u26AA 白棋';}
   else if(mode==='pva'){
     if(playerColor===BLACK){scName0.textContent='\u26AB 你';scName1.textContent='\uD83E\uDD16 AI';}
     else{scName0.textContent='\u26AB AI';scName1.textContent='\uD83E\uDD16 你';}
@@ -221,7 +286,7 @@ function place(r,c,p){
 function addHist(r,c,p){
   const sp=document.createElement('span');
   sp.className='hm '+(p===BLACK?'b':'w');
-  sp.textContent=(p===BLACK?'\u26AB':'\u26AA')+'ABCDEFGHJKLMNOP'[c]+(r+1)+' ';
+  sp.textContent=(p===BLACK?'\u26AB':'_u26AA')+'ABCDEFGHJKLMNOP'[c]+(r+1)+' ';
   histList.appendChild(sp);histList.scrollTop=histList.scrollHeight;
 }
 
@@ -237,16 +302,28 @@ function checkWin(r,c,p){
 
 function endGame(winner){
   gameOver=true;thinkOff();
-  if(winner===BLACK){
-    scores[0]++;winTitle.textContent=mode==='pvp'?'\u26AB 黑棋获胜！':mode==='ava'?'\u26AB AI-黑获胜！':playerColor===BLACK?'你赢了！':'AI 获胜！';
-    winIcon.textContent=(mode==='pva'&&playerColor===BLACK)?'\uD83C\uDFC6':'\u26AB';
-  }else if(winner===WHITE){
-    scores[1]++;winTitle.textContent=mode==='pvp'?'\u26AA 白棋获胜！':mode==='ava'?'\u26AA AI-白获胜！':playerColor===WHITE?'你赢了！':'AI 获胜！';
-    winIcon.textContent=(mode==='pva'&&playerColor===WHITE)?'\uD83C\uDFC6':'\u26AA';
-  }else{winTitle.textContent='\uD83E\uDD1D 平局！';winIcon.textContent='\uD83E\uDD1D';}
+  if(mode==='online'){
+    if(winner===BLACK){
+      winTitle.textContent=myColor===BLACK?'\uD83C\uDF89 你赢了！':'\uD83D\uDE14 对手获胜';
+    }else if(winner===WHITE){
+      winTitle.textContent=myColor===WHITE?'\uD83C\uDF89 你赢了！':'\uD83D\uDE14 对手获胜';
+    }else{
+      winTitle.textContent='\uD83E\uDD1D 平局！';
+    }
+    winIcon.textContent=(winner&&winner===myColor)?'\uD83C\uDFC6':(winner?'\uD83D\uDE14':'\uD83E\uDD1D');
+  }else{
+    if(winner===BLACK){
+      scores[0]++;winTitle.textContent=mode==='pvp'?'\u26AB 黑棋获胜！':mode==='ava'?'\u26AB AI-黑获胜！':playerColor===BLACK?'你赢了！':'AI 获胜！';
+      winIcon.textContent=(mode==='pva'&&playerColor===BLACK)?'\uD83C\uDFC6':'\u26AB';
+    }else if(winner===WHITE){
+      scores[1]++;winTitle.textContent=mode==='pvp'?'\u26AA 白棋获胜！':mode==='ava'?'\u26AA AI-白获胜！':playerColor===WHITE?'你赢了！':'AI 获胜！';
+      winIcon.textContent=(mode==='pva'&&playerColor===WHITE)?'\uD83C\uDFC6':'\u26AA';
+    }else{winTitle.textContent='\uD83E\uDD1D 平局！';winIcon.textContent='\uD83E\uDD1D';}
+  }
   scVal0.textContent=scores[0];scVal1.textContent=scores[1];winMovesEl.textContent=history.length;
   overlay.classList.add('show');
-  if(winner&&!(mode==='pva'&&winner!==playerColor))launchConfetti();
+  /* confetti: only for local win, or online win (your win) */
+  if(winner&&(mode==='online'?winner===myColor:!(mode==='pva'&&winner!==playerColor)))launchConfetti();
 }
 
 function launchConfetti(){
@@ -262,7 +339,13 @@ function launchConfetti(){
 
 function updateTurnUI(){
   turnStone.className='turn-stone '+(curP===BLACK?'black':'white');
-  if(mode==='pvp'){turnName.textContent=curP===BLACK?'黑棋落子':'白棋落子';}
+  if(mode==='online'){
+    if(curP===myColor){
+      turnName.textContent='轮到你了';
+    }else{
+      turnName.textContent='等待对手...';
+    }
+  }else if(mode==='pvp'){turnName.textContent=curP===BLACK?'黑棋落子':'白棋落子';}
   else if(mode==='pva'){turnName.textContent=curP===playerColor?'轮到你了':'AI 思考中';}
   else{turnName.textContent=curP===BLACK?'AI-黑落子':'AI-白落子';}
   turnSub.textContent='第 '+(history.length+1)+' 手';
@@ -274,29 +357,56 @@ cvs.addEventListener('click',e=>{
   if(gameOver||aiRunning)return;
   if(mode==='ava')return;
   if(mode==='pva'&&curP!==playerColor)return;
+  /* online mode: only your turn */
+  if(mode==='online'){
+    if(!onlineMode)return;
+    if(curP!==myColor)return;
+  }
   const rect=cvs.getBoundingClientRect();
   const col=Math.round((e.clientX-rect.left-PAD)/CELL);
   const row=Math.round((e.clientY-rect.top-PAD)/CELL);
   if(row<0||row>=N||col<0||col>=N)return;
-  if(place(row,col,curP)){if(!gameOver)scheduleAI();}
+  if(place(row,col,curP)){
+    /* online mode: send move */
+    if(mode==='online'){
+      sendMove(row,col);
+    }
+    if(!gameOver)scheduleAI();
+  }
 });
 
 btnStart.addEventListener('click',initGame);
 btnUndo.addEventListener('click',()=>{
   if(mode==='ava'||history.length===0||gameOver)return;
   if(mode==='pva'&&aiRunning)return;
+  if(mode==='online'){
+    if(!onlineMode||history.length<2)return;
+    sendMsg({type:'undo_request'});
+    onlineEl.status.textContent='已发送悔棋请求，等待对方同意...';
+    return;
+  }
   const steps=(mode==='pva'&&history.length>=2)?2:1;
   for(let i=0;i<steps&&history.length>0;i++){const m=history.pop();board[m.r][m.c]=EMPTY;}
   curP=history.length%2===0?BLACK:WHITE;lastMv=history.length?history[history.length-1]:null;winLine=[];
   histList.innerHTML='';history.forEach(m=>addHist(m.r,m.c,m.p));
   drawBoard();updateTurnUI();
 });
-$('btnReplay').addEventListener('click',()=>{overlay.classList.remove('show');initGame();});
+$('btnReplay').addEventListener('click',()=>{
+  overlay.classList.remove('show');
+  if(mode==='online'){
+    sendMsg({type:'restart_request'});
+    onlineEl.status.textContent='已发送再来一局请求，等待对方同意...';
+  }else{
+    initGame();
+  }
+});
 $('btnClose').addEventListener('click',()=>{overlay.classList.remove('show');});
 
 /* ── AI scheduling ─────────────────────────────────────────── */
 function scheduleAI(){
   if(gameOver)return;
+  /* online mode: no AI scheduling */
+  if(mode==='online')return;
   const isAI=mode==='ava'||(mode==='pva'&&curP!==playerColor);
   if(!isAI)return;
   thinkOn();aiRunning=true;
@@ -801,6 +911,244 @@ function aiMove(p,d){
   /* iterative deepening max depth 10 */
   return iterativeDeep(p,10);
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   Online Multiplayer Module (PeerJS)
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── room management ────────────────────────────────────────── */
+function generateRoomId(){
+  return String(Math.floor(100000+Math.random()*900000));
+}
+
+function createRoom(){
+  /* cleanup old connections */
+  if(peer){peer.destroy();peer=null;}
+  if(conn){conn.close();conn=null;}
+
+  roomId=generateRoomId();
+  const peerId='gomoku-'+roomId;
+  onlineMode=false;
+  myRole='host';
+  myColor=BLACK;
+
+  onlineEl.status.textContent='正在创建房间...';
+  onlineEl.status.className='online-status waiting';
+  onlineEl.roomDisplay.classList.remove('show');
+
+  peer=new Peer(peerId,{
+    config:{
+      iceServers:[
+        {urls:'stun:stun.l.google.com:19302'},
+        {urls:'stun:stun1.l.google.com:19302'}
+      ]
+    }
+  });
+
+  peer.on('open',()=>{
+    onlineEl.roomCode.textContent=roomId;
+    onlineEl.roomDisplay.classList.add('show');
+    onlineEl.status.textContent='等待对手加入...';
+    onlineEl.status.className='online-status waiting';
+    onlineEl.createBtn.disabled=true;
+  });
+
+  peer.on('connection',(connection)=>{
+    conn=connection;
+    handleConn();
+  });
+
+  peer.on('error',(err)=>{
+    onlineEl.status.textContent='连接失败: '+err.type;
+    onlineEl.status.className='online-status error';
+    onlineEl.createBtn.disabled=false;
+  });
+}
+
+function joinRoom(){
+  const input=onlineEl.joinInput.value.trim();
+  if(!/^\d{6}$/.test(input)){
+    onlineEl.status.textContent='请输入6位房间号';
+    onlineEl.status.className='online-status error';
+    return;
+  }
+
+  /* cleanup old connections */
+  if(peer){peer.destroy();peer=null;}
+  if(conn){conn.close();conn=null;}
+
+  roomId=input;
+  const peerId='gomoku-'+roomId;
+  onlineMode=false;
+  myRole='guest';
+  myColor=WHITE;
+
+  onlineEl.status.textContent='正在连接...';
+  onlineEl.status.className='online-status waiting';
+
+  peer=new Peer({
+    config:{
+      iceServers:[
+        {urls:'stun:stun.l.google.com:19302'},
+        {urls:'stun:stun1.l.google.com:19302'}
+      ]
+    }
+  });
+
+  peer.on('open',()=>{
+    conn=peer.connect(peerId,{reliable:true});
+    handleConn();
+  });
+
+  peer.on('error',(err)=>{
+    onlineEl.status.textContent='连接失败: '+err.type;
+    onlineEl.status.className='online-status error';
+  });
+}
+
+/* ── connection handling ────────────────────────────────────── */
+function handleConn(){
+  conn.on('open',()=>{
+    onlineMode=true;
+    onlineEl.status.textContent='已连接！对手就绪';
+    onlineEl.status.className='online-status connected';
+    /* auto start game */
+    initGame();
+  });
+
+  conn.on('data',(data)=>{
+    onOnlineMessage(data);
+  });
+
+  conn.on('close',()=>{
+    onlineMode=false;
+    onlineEl.status.textContent='对手已断开连接';
+    onlineEl.status.className='online-status error';
+    thinkOff();
+  });
+
+  conn.on('error',(err)=>{
+    onlineEl.status.textContent='通信错误';
+    onlineEl.status.className='online-status error';
+  });
+}
+
+/* ── message handling ────────────────────────────────────────── */
+function onOnlineMessage(data){
+  switch(data.type){
+    case 'move':
+      /* opponent's move */
+      place(data.r,data.c,data.p);
+      break;
+    case 'undo_request':
+      /* opponent requests undo, show confirm dialog */
+      showConfirm('对手请求悔棋，是否同意？',()=>{
+        sendMsg({type:'undo_accept'});
+        undoOnlineMove();
+      },()=>{
+        sendMsg({type:'undo_reject'});
+      });
+      break;
+    case 'undo_accept':
+      undoOnlineMove();
+      break;
+    case 'undo_reject':
+      onlineEl.status.textContent='对手拒绝了悔棋请求';
+      setTimeout(()=>{
+        if(onlineMode)onlineEl.status.textContent='已连接';
+      },2000);
+      break;
+    case 'restart_request':
+      showConfirm('对手请求再来一局，是否同意？',()=>{
+        sendMsg({type:'restart_accept'});
+        initGame();
+      },()=>{
+        /* do nothing */
+      });
+      break;
+    case 'restart_accept':
+      initGame();
+      break;
+  }
+}
+
+function sendMsg(data){
+  if(conn&&conn.open){
+    conn.send(data);
+  }
+}
+
+function sendMove(r,c){
+  sendMsg({type:'move',r:r,c:c,p:curP});
+}
+
+/* ── online undo ────────────────────────────────────────────── */
+function undoOnlineMove(){
+  if(history.length>=2){
+    for(let i=0;i<2&&history.length>0;i++){
+      const m=history.pop();
+      board[m.r][m.c]=EMPTY;
+    }
+    curP=history.length%2===0?BLACK:WHITE;
+    lastMv=history.length?history[history.length-1]:null;
+    winLine=[];
+    histList.innerHTML='';
+    history.forEach(m=>addHist(m.r,m.c,m.p));
+    drawBoard();
+    updateTurnUI();
+  }
+}
+
+/* ── confirm dialog ─────────────────────────────────────────── */
+function showConfirm(text,onYes,onNo){
+  onlineEl.confirmText.textContent=text;
+  onlineEl.confirmOverlay.classList.add('show');
+  /* remove old listeners by cloning */
+  const newYes=onlineEl.confirmYes.cloneNode(true);
+  const newNo=onlineEl.confirmNo.cloneNode(true);
+  onlineEl.confirmYes.parentNode.replaceChild(newYes,onlineEl.confirmYes);
+  onlineEl.confirmNo.parentNode.replaceChild(newNo,onlineEl.confirmNo);
+  onlineEl.confirmYes=newYes;
+  onlineEl.confirmNo=newNo;
+  newYes.addEventListener('click',()=>{
+    onlineEl.confirmOverlay.classList.remove('show');
+    onYes();
+  });
+  newNo.addEventListener('click',()=>{
+    onlineEl.confirmOverlay.classList.remove('show');
+    onNo();
+  });
+}
+
+/* ── disconnect ─────────────────────────────────────────────── */
+function disconnectOnline(){
+  if(conn){conn.close();conn=null;}
+  if(peer){peer.destroy();peer=null;}
+  onlineMode=false;
+  onlineEl.status.textContent='';
+  onlineEl.status.className='online-status';
+  onlineEl.roomDisplay.classList.remove('show');
+  onlineEl.createBtn.disabled=false;
+}
+
+/* ── event bindings ────────────────────────────────────────── */
+onlineEl.createBtn.addEventListener('click',createRoom);
+onlineEl.copyBtn.addEventListener('click',()=>{
+  navigator.clipboard.writeText(roomId).then(()=>{
+    onlineEl.copyBtn.textContent='已复制!';
+    setTimeout(()=>onlineEl.copyBtn.textContent='复制',1500);
+  });
+});
+onlineEl.joinBtn.addEventListener('click',joinRoom);
+onlineEl.joinInput.addEventListener('keydown',(e)=>{
+  if(e.key==='Enter')joinRoom();
+});
+
+modeEl.addEventListener('change',()=>{
+  const isOnline=modeEl.value==='online';
+  onlineEl.panel.classList.toggle('show',isOnline);
+  if(!isOnline)disconnectOnline();
+});
 </script>
 </body>
 </html>
