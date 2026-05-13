@@ -366,10 +366,11 @@ cvs.addEventListener('click',e=>{
   const col=Math.round((e.clientX-rect.left-PAD)/CELL);
   const row=Math.round((e.clientY-rect.top-PAD)/CELL);
   if(row<0||row>=N||col<0||col>=N)return;
+  const moveP=curP;
   if(place(row,col,curP)){
-    /* online mode: send move */
+    /* online mode: send move (must use moveP before place() switches curP) */
     if(mode==='online'){
-      sendMove(row,col);
+      sendMove(row,col,moveP);
     }
     if(!gameOver)scheduleAI();
   }
@@ -1078,8 +1079,8 @@ function sendMsg(data){
   }
 }
 
-function sendMove(r,c){
-  sendMsg({type:'move',r:r,c:c,p:curP});
+function sendMove(r,c,p){
+  sendMsg({type:'move',r:r,c:c,p:p});
 }
 
 /* ── online undo ────────────────────────────────────────────── */
